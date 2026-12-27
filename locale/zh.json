@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AgentBar 触控栏",
+    "description": "在 MacBook 触控栏显示 DSH 当前会话名和对话框内容，提供发送/停止按钮，并在提问或命令审批时整栏显示问题与按钮。",
+    "detail": "docs/DETAIL.md"
+  }
+}

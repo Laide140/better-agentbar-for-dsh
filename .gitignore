@@ -1,0 +1,10 @@
+.build/
+build/
+.swiftpm/
+native/.cache/
+deepseek-api-key
+*.xcodeproj
+.DS_Store
+agentbar-preview.png
+*.log
+.workbuddy/

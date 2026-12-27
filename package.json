@@ -1,0 +1,48 @@
+{
+  "name": "agentbar-touchbar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DeepSeek Harness status, composer text, Stop/Send, questions and approvals on the MacBook Touch Bar.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "native/AgentBar.app",
+    "native/Sources",
+    "native/Resources",
+    "native/Package.swift"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

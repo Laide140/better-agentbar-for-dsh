@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AgentBar Touch Bar",
+    "description": "Shows the current DSH session name and composer text on the MacBook Touch Bar, with Send/Stop controls and full-width question and approval prompts.",
+    "detail": "docs/DETAIL.md"
+  }
+}
