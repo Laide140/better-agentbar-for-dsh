@@ -241,10 +241,12 @@ enum BarRenderer {
                  color: BarStyle.primaryText, maxWidth: textWidth + 4)
     }
 
-    /// A little whale rolling in the waves while the agent is busy but has not
-    /// emitted any live text, reasoning or tool yet.
+    /// A little whale swimming back and forth in the waves while the agent is
+    /// busy but has not emitted any live text, reasoning or tool yet. It only
+    /// bobs/swims with a tiny tilt (never rolls through 360°) and its travel is
+    /// bounded so the whole whale stays inside the content area.
     private static func drawDazeWhale(in rect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext, rect.width > 30 else { return }
+        guard let context = NSGraphicsContext.current?.cgContext, rect.width > 56 else { return }
         let time = Date().timeIntervalSince1970
         context.saveGState()
         context.clip(to: rect)
@@ -254,11 +256,17 @@ enum BarRenderer {
         drawWave(time: time, in: rect, baseY: 2.8, amplitude: 0.9, speed: -1.4,
                  phase: 1.9, color: NSColor(srgbRed: 0.35, green: 0.72, blue: 1.0, alpha: 0.25))
 
-        let center = CGPoint(x: rect.midX, y: rect.midY + 3.0 + sin(time * 2.2) * 1.2)
+        let swim = time * 0.95
+        let travel = max(0, min(88, rect.width / 2 - 30))
+        let center = CGPoint(x: rect.midX + sin(swim) * travel,
+                             y: rect.midY + 2.0 + sin(time * 2.2) * 1.0)
+        let facingRight = cos(swim) >= 0
+        let tilt = sin(time * 2.0) * 0.07
         context.saveGState()
         context.translateBy(x: center.x, y: center.y)
-        context.rotate(by: time * 2.2)
-        drawWhaleBody()
+        if !facingRight { context.scaleBy(x: -1, y: 1) }
+        context.rotate(by: tilt)
+        drawWhaleBody(time: time)
         context.restoreGState()
         context.restoreGState()
     }
@@ -284,19 +292,25 @@ enum BarRenderer {
         path.stroke()
     }
 
-    private static func drawWhaleBody() {
+    private static func drawWhaleBody(time: TimeInterval) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
         let whale = NSColor(srgbRed: 0.45, green: 0.78, blue: 1.0, alpha: 1)
         let belly = NSColor(srgbRed: 0.80, green: 0.94, blue: 1.0, alpha: 1)
         let dark = NSColor(srgbRed: 0.12, green: 0.28, blue: 0.48, alpha: 1)
 
+        // Tail swishes around its root; it is not a full-body rotation.
+        context.saveGState()
+        context.translateBy(x: -12, y: 0)
+        context.rotate(by: sin(time * 7.0) * 0.30)
         let tail = NSBezierPath()
-        tail.move(to: NSPoint(x: -12, y: 0))
-        tail.line(to: NSPoint(x: -23, y: 6.5))
-        tail.curve(to: NSPoint(x: -22, y: -6.5),
-                   controlPoint1: NSPoint(x: -19, y: 2), controlPoint2: NSPoint(x: -19, y: -2))
+        tail.move(to: NSPoint(x: 0, y: 0))
+        tail.line(to: NSPoint(x: -11, y: 6.5))
+        tail.curve(to: NSPoint(x: -10, y: -6.5),
+                   controlPoint1: NSPoint(x: -7, y: 2), controlPoint2: NSPoint(x: -7, y: -2))
         tail.close()
         whale.setFill()
         tail.fill()
+        context.restoreGState()
 
         let body = NSBezierPath(ovalIn: NSRect(x: -14, y: -6.5, width: 29, height: 13))
         whale.setFill()
@@ -315,7 +329,8 @@ enum BarRenderer {
         dark.setFill()
         NSBezierPath(ovalIn: NSRect(x: 8, y: 1.0, width: 2.0, height: 2.0)).fill()
 
-        let drop = NSBezierPath(ovalIn: NSRect(x: 4, y: 8.0, width: 2.0, height: 2.0))
+        let dropY = 6.8 + CGFloat((sin(time * 3.0) + 1.0) / 2.0) * 1.4
+        let drop = NSBezierPath(ovalIn: NSRect(x: 4, y: dropY, width: 2.0, height: 2.0))
         belly.setFill()
         drop.fill()
     }

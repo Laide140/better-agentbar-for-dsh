@@ -138,20 +138,16 @@ final class DshBridgeScroll {
         return true
     }
 
-    /// Vertical swipe on the left label switches conversation by one step.
-    /// The new conversation opens at its newest content (rightmost).
+    /// Horizontal swipe on the left label switches conversation by one step:
+    /// left = newer, right = older. At an end it simply does nothing (never
+    /// silently reverses direction). The new conversation opens at its newest
+    /// content (rightmost).
     @discardableResult
     func switchConversation(by offset: Int, bridge: DshBridgeState?, session: DshBridgeSession?) -> Bool {
         _ = sync(with: bridge, session: session)
         guard offset != 0, !conversations.isEmpty else { return false }
         let from = browsing ? conversationIndex : activeIndex
-        var target = from + offset
-        // From the live card, a vertical flick should always switch when
-        // another conversation exists. If it points past the newest/oldest
-        // end (usually the active chat is the newest), use the other side.
-        if !browsing, target < 0 || target >= conversations.count {
-            target = from - offset
-        }
+        let target = from + offset
         guard target >= 0, target < conversations.count else { return false }
         if !browsing {
             browsing = true

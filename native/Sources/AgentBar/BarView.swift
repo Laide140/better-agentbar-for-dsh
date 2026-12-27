@@ -129,11 +129,11 @@ final class BarView: NSView {
         let dy = point.y - start.point.y
 
         if let label = hitLayout.labelRect, label.contains(start.point) {
-            // The Touch Bar is only 30pt tall, so vertical travel is tiny. Use a
-            // 6pt threshold; a 18pt one could never be reached from the center.
-            if !labelSwitchedDuringPress, abs(dy) >= 6, abs(dy) > abs(dx) * 1.2 {
+            // Switching is horizontal on the left chip: left = newer dialogue,
+            // right = older dialogue. Do not reverse at an end.
+            if !labelSwitchedDuringPress, abs(dx) >= swipeArmPoints, abs(dx) > abs(dy) * 1.2 {
                 let bridge = model.bridge
-                _ = DshBridgeScroll.shared.switchConversation(by: dy < 0 ? 1 : -1,
+                _ = DshBridgeScroll.shared.switchConversation(by: dx < 0 ? 1 : -1,
                                                               bridge: bridge, session: bridge?.session)
                 labelSwitchedDuringPress = true
                 swipedDuringPress = true
@@ -227,9 +227,9 @@ final class BarView: NSView {
         let dx = point.x - start.point.x
         let dy = point.y - start.point.y
         if model.bridge != nil, let label = hitLayout.labelRect, label.contains(start.point),
-           abs(dy) >= 6, abs(dy) > abs(dx) * 1.2 {
+           abs(dx) >= 10, abs(dx) > abs(dy) * 1.2 {
             let bridge = model.bridge
-            _ = DshBridgeScroll.shared.switchConversation(by: dy < 0 ? 1 : -1,
+            _ = DshBridgeScroll.shared.switchConversation(by: dx < 0 ? 1 : -1,
                                                           bridge: bridge, session: bridge?.session)
             needsDisplay = true
             return
