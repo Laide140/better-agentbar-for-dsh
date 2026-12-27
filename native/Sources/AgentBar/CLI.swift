@@ -222,6 +222,13 @@ enum CLI {
                     _ = DshBridgeScroll.shared.scroll(by: 60, bridge: bridge, session: bridge.session)
                 }
             }
+            if let raw = kv["round"], let count = Int(raw), count > 0 {
+                DshBridgeScroll.shared.setViewportWidth(428)
+                _ = DshBridgeScroll.shared.sync(with: bridge, session: bridge.session)
+                for _ in 0..<count {
+                    _ = DshBridgeScroll.shared.switchRound(by: -1, bridge: bridge, session: bridge.session)
+                }
+            }
         } else if kv["multi"] != nil {
             let now = nowMs()
             func demo(_ provider: String, _ project: String, _ title: String,

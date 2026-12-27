@@ -133,8 +133,8 @@ final class BarView: NSView {
             // right = older dialogue. Do not reverse at an end.
             if !labelSwitchedDuringPress, abs(dx) >= swipeArmPoints, abs(dx) > abs(dy) * 1.2 {
                 let bridge = model.bridge
-                _ = DshBridgeScroll.shared.switchConversation(by: dx < 0 ? 1 : -1,
-                                                              bridge: bridge, session: bridge?.session)
+                _ = DshBridgeScroll.shared.switchRound(by: dx < 0 ? 1 : -1,
+                                                       bridge: bridge, session: bridge?.session)
                 labelSwitchedDuringPress = true
                 swipedDuringPress = true
                 needsDisplay = true
@@ -229,8 +229,8 @@ final class BarView: NSView {
         if model.bridge != nil, let label = hitLayout.labelRect, label.contains(start.point),
            abs(dx) >= 10, abs(dx) > abs(dy) * 1.2 {
             let bridge = model.bridge
-            _ = DshBridgeScroll.shared.switchConversation(by: dx < 0 ? 1 : -1,
-                                                          bridge: bridge, session: bridge?.session)
+            _ = DshBridgeScroll.shared.switchRound(by: dx < 0 ? 1 : -1,
+                                                   bridge: bridge, session: bridge?.session)
             needsDisplay = true
             return
         }

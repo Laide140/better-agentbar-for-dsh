@@ -18,16 +18,19 @@ final class DshBridgeScroll {
         let characters: [Character]
         /// One content-segment label per character of `characters`.
         let labels: [String]
+        /// Character offsets where a user prompt starts each Q/A round.
+        let roundStarts: [Int]
         var prefixWidths: [CGFloat]
         var totalWidth: CGFloat
         var metricsReady: Bool
 
-        init(id: String, label: String, source: String, labels: [String]) {
+        init(id: String, label: String, source: String, labels: [String], roundStarts: [Int]) {
             self.id = id
             self.label = label
             self.source = source
             self.characters = Array(source)
             self.labels = labels
+            self.roundStarts = roundStarts
             self.prefixWidths = []
             self.totalWidth = 0
             self.metricsReady = false
@@ -85,20 +88,23 @@ final class DshBridgeScroll {
             if bridge.conversations.isEmpty {
                 let document = Self.document(session.scroll, fallback: session.label)
                 conversations = [ScrollConversation(id: session.id, label: session.label,
-                                                     source: document.source, labels: document.labels)]
+                                                     source: document.source, labels: document.labels,
+                                                     roundStarts: document.roundStarts)]
                 activeIndex = 0
             } else {
                 var next: [ScrollConversation] = []
                 for incoming in bridge.conversations {
                     let document = Self.document(incoming.scroll, fallback: incoming.label)
                     if let old = conversations.first(where: { $0.id == incoming.id }),
-                       old.source == document.source, old.labels == document.labels {
+                       old.source == document.source, old.labels == document.labels,
+                       old.roundStarts == document.roundStarts {
                         var updated = old
                         updated.label = incoming.label
                         next.append(updated)
                     } else {
                         next.append(ScrollConversation(id: incoming.id, label: incoming.label,
-                                                        source: document.source, labels: document.labels))
+                                                        source: document.source, labels: document.labels,
+                                                        roundStarts: document.roundStarts))
                     }
                 }
                 if let index = next.firstIndex(where: { $0.id == session.id }) {
@@ -106,7 +112,8 @@ final class DshBridgeScroll {
                 } else {
                     let document = Self.document(session.scroll, fallback: session.label)
                     next.append(ScrollConversation(id: session.id, label: session.label,
-                                                    source: document.source, labels: document.labels))
+                                                    source: document.source, labels: document.labels,
+                                                    roundStarts: document.roundStarts))
                     activeIndex = next.count - 1
                 }
                 conversations = next
@@ -116,8 +123,8 @@ final class DshBridgeScroll {
     }
 
     /// Horizontal drag only. It never crosses into another conversation and
-    /// never exits history; input is clamped to the current document. Switching
-    /// conversations is exclusively `switchConversation(by:)` from the label.
+    /// never exits history; input is clamped to the current document. Jumping
+    /// between rounds is exclusively `switchRound(by:)` from the label.
     @discardableResult
     func scroll(by deltaPx: CGFloat, bridge: DshBridgeState?, session: DshBridgeSession?) -> Bool {
         _ = sync(with: bridge, session: session)
@@ -138,25 +145,44 @@ final class DshBridgeScroll {
         return true
     }
 
-    /// Horizontal swipe on the left label switches conversation by one step:
-    /// left = newer, right = older. At an end it simply does nothing (never
-    /// silently reverses direction). The new conversation opens at its newest
-    /// content (rightmost).
+    /// Horizontal swipe on the left label jumps to an earlier/later Q/A round
+    /// in the same conversation: left = newer, right = older. At an end it
+    /// simply does nothing (never silently reverses direction). The first
+    /// visible segment always starts at that round's user prompt.
     @discardableResult
-    func switchConversation(by offset: Int, bridge: DshBridgeState?, session: DshBridgeSession?) -> Bool {
+    func switchRound(by offset: Int, bridge: DshBridgeState?, session: DshBridgeSession?) -> Bool {
         _ = sync(with: bridge, session: session)
         guard offset != 0, !conversations.isEmpty else { return false }
-        let from = browsing ? conversationIndex : activeIndex
-        let target = from + offset
-        guard target >= 0, target < conversations.count else { return false }
+        let index = browsing ? conversationIndex : activeIndex
+        guard index >= 0, index < conversations.count else { return false }
+        prepareMetrics(index)
+        let conversation = conversations[index]
+        let starts: [CGFloat] = conversation.roundStarts.compactMap { charIndex in
+            guard charIndex >= 0, charIndex < conversation.prefixWidths.count else { return nil }
+            return conversation.prefixWidths[charIndex]
+        }
+        guard !starts.isEmpty else { return false }
+
         if !browsing {
+            // From the live card, a left/newer swipe has nowhere to go. A
+            // right/older swipe opens the start of the current (latest) round
+            // first, then earlier rounds on subsequent swipes.
+            guard offset < 0, let latest = starts.last else { return false }
             browsing = true
             browseDeadline = nil
+            conversationIndex = index
+            offsetPx = min(maxOffset(index), latest)
+            return true
         }
-        conversationIndex = target
-        prepareMetrics(target)
-        offsetPx = maxOffset(target)
-        Log.write("切换对话 → \(target + 1)/\(conversations.count)")
+
+        if offset > 0 {
+            guard let next = starts.first(where: { $0 > offsetPx + 0.5 }) else { return false }
+            offsetPx = min(maxOffset(index), next)
+        } else {
+            guard let previous = starts.last(where: { $0 < offsetPx - 0.5 }) else { return false }
+            offsetPx = min(maxOffset(index), previous)
+        }
+        Log.write("切换轮次：当前偏移 \(Int(offsetPx)) / 共 \(starts.count) 轮")
         return true
     }
 
@@ -251,9 +277,11 @@ final class DshBridgeScroll {
 
     /// Flatten messages into graphemes while remembering which content segment
     /// each character belongs to. Separators inherit the preceding segment.
-    private static func document(_ messages: [DshBridgeMessage], fallback: String) -> (source: String, labels: [String]) {
+    private static func document(_ messages: [DshBridgeMessage], fallback: String)
+        -> (source: String, labels: [String], roundStarts: [Int]) {
         var characters: [Character] = []
         var labels: [String] = []
+        var roundStarts: [Int] = []
         var currentLabel = fallback
         var first = true
         for message in messages {
@@ -265,13 +293,14 @@ final class DshBridgeScroll {
                 characters.append(contentsOf: separator)
                 labels.append(contentsOf: Array(repeating: currentLabel, count: separator.count))
             }
+            if message.role == "user" { roundStarts.append(characters.count) }
             let messageCharacters = Array(text)
             characters.append(contentsOf: messageCharacters)
             labels.append(contentsOf: Array(repeating: messageLabel, count: messageCharacters.count))
             currentLabel = messageLabel
             first = false
         }
-        return (String(characters), labels)
+        return (String(characters), labels, roundStarts)
     }
 
     private static func normalize(_ value: String) -> String {

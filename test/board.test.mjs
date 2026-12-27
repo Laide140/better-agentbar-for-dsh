@@ -273,7 +273,7 @@ test("the last successful balance survives a plugin reload", () => {
   assert.equal(f.board.snapshot().recharge?.message, "收到你的充值啦！");
 });
 
-test("the left label follows the latest user prompt and conversations stay separate", () => {
+test("the left label follows the latest user prompt while the project stays stable", () => {
   const f = fixture();
   f.title.value = "原始会话标题";
   f.session.header.cwd = "/tmp/hello-project";
@@ -295,35 +295,6 @@ test("the left label follows the latest user prompt and conversations stay separ
     data: { source: { kind: "user" }, content: [{ type: "text", text: "继续" }] },
   });
   assert.equal(f.board.snapshot().session.label, "继续");
-
-  f.board.setConversationOrder(["old", "s1"]);
-  f.board.setConversationHistory("old", {
-    labelText: "上一个对话的问题",
-    scroll: [
-      { role: "user", text: "上一个对话的问题" },
-      { role: "assistant", text: "上一段对话的回答" },
-    ],
-  });
-  const conversations = f.board.snapshot().conversations;
-  assert.deepEqual(conversations.map((item) => item.id), ["old", "s1"]);
-  assert.equal(conversations[0].label, titleDisplay("上一个对话的问题"));
-  assert.deepEqual(conversations[0].scroll, [
-    { role: "user", text: "上一个对话的问题", label: "上一个对话的问题" },
-    { role: "assistant", text: "上一段对话的回答", label: "上一段对话的回答" },
-  ]);
-  assert.equal(conversations[1].label, "继续");
-  assert.notDeepEqual(conversations[0].scroll, conversations[1].scroll);
-});
-
-test("a live conversation outside the cached order is still included", () => {
-  const f = fixture();
-  f.active("草稿");
-  f.board.setConversationOrder(["old"]);
-  f.board.setConversationHistory("old", {
-    labelText: "旧问题",
-    scroll: [{ role: "user", text: "旧问题" }],
-  });
-  assert.deepEqual(f.board.snapshot().conversations.map((item) => item.id), ["old", "s1"]);
 });
 
 test("Stop calls the live agent's user cancel with keepInbox", () => {

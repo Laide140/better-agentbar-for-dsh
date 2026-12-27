@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { attachHttp } from "./lib/http.js";
-import { Board, conversationSnapshotFromEvents } from "./lib/board.js";
+import { Board } from "./lib/board.js";
 import {
   readApiBalanceYuan,
   readBalanceYuan,
@@ -129,90 +129,6 @@ export function apply(ctx, config = {}) {
   }), "agentbar-touchbar: agent-error");
   ctx.effect(() => ctx.on("approval/request", (request, next) => board.holdApproval(request, next), { prepend: true }), "agentbar-touchbar: approvals");
   ctx.effect(() => ctx.on("user-questions/request", (request, next) => board.holdAsk(request, next), { prepend: true }), "agentbar-touchbar: questions");
-
-  const conversationLimit = Number.isFinite(config.conversationLimit) && config.conversationLimit >= 2
-    ? Math.min(12, Math.floor(config.conversationLimit))
-    : 6;
-  ctx.effect(() => {
-    let stopped = false;
-    let refreshing = false;
-    const loaded = new Set();
-    const refresh = async () => {
-      if (stopped || refreshing) return;
-      refreshing = true;
-      try {
-        const query = ctx.get?.("sessionQuery");
-        let records;
-        if (query && typeof query.listSessions === "function") {
-          records = await query.listSessions();
-        } else {
-          records = (ctx.sessions?.list?.() ?? []).map((session) => ({
-            header: session.header,
-            live: true,
-            persisted: true,
-          }));
-        }
-        if (stopped) return;
-        const normal = (records ?? []).filter((record) => {
-          const header = record?.header;
-          return header !== undefined && typeof header.id === "string" && header.origin !== "subagent";
-        });
-        if (normal.length === 0) return;
-
-        normal.sort((a, b) => (b.header.createdAt ?? 0) - (a.header.createdAt ?? 0));
-        const activeId = board.activeClient()?.sessionId;
-        const activeRecord = activeId === undefined
-          ? undefined
-          : normal.find((record) => record.header.id === activeId);
-        const activeCwd = activeRecord?.header.cwd ?? ctx.sessions?.get?.(activeId)?.header?.cwd;
-        // Stay inside the active workspace (same cwd). Conversations from other
-        // projects are never pulled into this label's left/right carousel.
-        const peers = typeof activeCwd === "string" && activeCwd.trim() !== ""
-          ? normal.filter((record) => record.header.cwd === activeCwd)
-          : normal;
-        if (peers.length === 0) return;
-
-        // Newest-by-creation plus the active conversation, presented oldest ->
-        // newest so left reaches a newer conversation and right an older one.
-        const selected = peers.slice(0, Math.max(1, conversationLimit - 1));
-        if (activeId !== undefined && !selected.some((record) => record.header.id === activeId)) {
-          const current = peers.find((record) => record.header.id === activeId)
-            ?? normal.find((record) => record.header.id === activeId);
-          if (current !== undefined) selected.push(current);
-        }
-        selected.sort((a, b) => (a.header.createdAt ?? 0) - (b.header.createdAt ?? 0));
-        board.setConversationOrder(selected.map((record) => record.header.id));
-
-        for (const record of selected) {
-          if (stopped) return;
-          const id = record.header.id;
-          if (record.live) {
-            board.seed(id);
-            continue;
-          }
-          if (loaded.has(id) || !query || typeof query.readSession !== "function") continue;
-          try {
-            const snapshot = await query.readSession(id);
-            if (stopped) return;
-            board.setConversationHistory(id, conversationSnapshotFromEvents(snapshot?.events));
-            loaded.add(id);
-          } catch {
-            /* transient read failure; try again on the next refresh */
-          }
-        }
-      } catch {
-        /* sessionQuery is optional */
-      } finally {
-        refreshing = false;
-      }
-    };
-    void refresh();
-    const timer = setInterval(() => void refresh(), 20_000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, "agentbar-touchbar: conversation carousel");
 
   const balancePollMs = Number.isFinite(config.balancePollMs) && config.balancePollMs >= 1_000
     ? config.balancePollMs
