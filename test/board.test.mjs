@@ -91,6 +91,11 @@ test("busy follows live text and committed assistant text, then returns to the d
   f.board.touch();
   snapshot = f.board.snapshot();
   assert.equal(snapshot.session.busy, false);
+  assert.equal(snapshot.session.done, true);
+  assert.equal(snapshot.session.display, "工作完成！");
+  f.advance(5_001);
+  snapshot = f.board.snapshot();
+  assert.equal(snapshot.session.done, undefined);
   assert.equal(snapshot.session.display, "草稿");
   assert.equal(snapshot.session.action, "send");
 });
@@ -130,6 +135,8 @@ test("busy activity exposes streaming reasoning and the running tool beside the 
   f.active("草稿");
   f.agent.status = "running";
   f.board.onSessionEvent(f.session, { type: "turn/start", time: 30, data: { turn: 2 } });
+  assert.equal(f.board.snapshot().session.daze, true, "busy with no model output is the whale state");
+  assert.equal(f.board.snapshot().session.activity, undefined);
   f.board.onAssistantStream({ agent: { id: "s1" }, frame: { type: "start", attemptId: "r1", turn: 2, step: 1, revision: 1 } });
   const reasoning = "我先读一遍现有实现，再修改触控栏的布局并验证所有按钮。";
   f.board.onAssistantStream({ agent: { id: "s1" }, frame: { type: "chunk", attemptId: "r1", index: 0, time: 31, revision: 1, chunk: { type: "reasoning-delta", index: 0, text: reasoning } } });
@@ -158,7 +165,8 @@ test("busy activity exposes streaming reasoning and the running tool beside the 
 
   f.board.onSessionEvent(f.session, { type: "tool/result", time: 33, data: { callId: "call-1" } });
   snapshot = f.board.snapshot();
-  assert.equal(snapshot.session.activity.kind, "thinking", "after the tool, the most recent reasoning remains visible");
+  assert.equal(snapshot.session.daze, true, "after a tool, before new model output, show the whale again");
+  assert.equal(snapshot.session.activity, undefined);
 });
 
 test("scroll transcript keeps user and assistant text but never reasoning or tool rows", () => {

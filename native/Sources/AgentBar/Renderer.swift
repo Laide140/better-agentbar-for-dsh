@@ -182,6 +182,10 @@ enum BarRenderer {
             _ = text(slice.text, x: contentX + slice.offset, font: BarStyle.bodyFont,
                      color: BarStyle.primaryText, maxWidth: drawWidth)
             NSGraphicsContext.restoreGraphicsState()
+        } else if session.done {
+            drawCompletion(in: NSRect(x: contentX, y: 0, width: contentMax, height: rect.height))
+        } else if session.daze {
+            drawDazeWhale(in: NSRect(x: contentX, y: 0, width: contentMax, height: rect.height))
         } else if busy, let activity = session.activityDisplay, !activity.isEmpty {
             // Two compact rows: the live thought/tool operation above, the
             // latest reply below. Both stay within the 30pt function-row height.
@@ -211,6 +215,109 @@ enum BarRenderer {
         }
         layout.primaryRect = rect
         return layout
+    }
+
+    /// Green tick + "工作完成！" for the five seconds after a successful turn.
+    private static func drawCompletion(in rect: NSRect) {
+        let green = NSColor(srgbRed: 0.22, green: 0.86, blue: 0.46, alpha: 1)
+        let message = "工作完成！"
+        let font = BarStyle.bodyFont
+        let textWidth = measure(message, font: font)
+        let iconWidth: CGFloat = 12
+        let gap: CGFloat = 6
+        let total = iconWidth + gap + textWidth
+        let startX = rect.midX - total / 2
+        let midY = rect.midY
+        let tick = NSBezierPath()
+        tick.move(to: NSPoint(x: startX + 1.5, y: midY - 0.5))
+        tick.line(to: NSPoint(x: startX + 4.6, y: midY - 3.7))
+        tick.line(to: NSPoint(x: startX + 10.5, y: midY + 4.2))
+        tick.lineWidth = 2.2
+        tick.lineCapStyle = .round
+        tick.lineJoinStyle = .round
+        green.setStroke()
+        tick.stroke()
+        _ = text(message, x: startX + iconWidth + gap, font: font,
+                 color: BarStyle.primaryText, maxWidth: textWidth + 4)
+    }
+
+    /// A little whale rolling in the waves while the agent is busy but has not
+    /// emitted any live text, reasoning or tool yet.
+    private static func drawDazeWhale(in rect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext, rect.width > 30 else { return }
+        let time = Date().timeIntervalSince1970
+        context.saveGState()
+        context.clip(to: rect)
+
+        drawWave(time: time, in: rect, baseY: 5.2, amplitude: 1.15, speed: 2.0,
+                 phase: 0.0, color: NSColor(srgbRed: 0.25, green: 0.62, blue: 0.95, alpha: 0.34))
+        drawWave(time: time, in: rect, baseY: 2.8, amplitude: 0.9, speed: -1.4,
+                 phase: 1.9, color: NSColor(srgbRed: 0.35, green: 0.72, blue: 1.0, alpha: 0.25))
+
+        let center = CGPoint(x: rect.midX, y: rect.midY + 3.0 + sin(time * 2.2) * 1.2)
+        context.saveGState()
+        context.translateBy(x: center.x, y: center.y)
+        context.rotate(by: time * 2.2)
+        drawWhaleBody()
+        context.restoreGState()
+        context.restoreGState()
+    }
+
+    private static func drawWave(time: TimeInterval, in rect: NSRect, baseY: CGFloat,
+                                 amplitude: CGFloat, speed: Double, phase: Double, color: NSColor) {
+        let path = NSBezierPath()
+        var x = rect.minX - 4
+        var first = true
+        while x <= rect.maxX + 4 {
+            let local = Double((x - rect.minX) / 18.0)
+            let y = rect.minY + baseY + CGFloat(sin(local + time * speed + phase)) * amplitude
+            if first {
+                path.move(to: NSPoint(x: x, y: y))
+                first = false
+            } else {
+                path.line(to: NSPoint(x: x, y: y))
+            }
+            x += 4
+        }
+        path.lineWidth = 1.2
+        color.setStroke()
+        path.stroke()
+    }
+
+    private static func drawWhaleBody() {
+        let whale = NSColor(srgbRed: 0.45, green: 0.78, blue: 1.0, alpha: 1)
+        let belly = NSColor(srgbRed: 0.80, green: 0.94, blue: 1.0, alpha: 1)
+        let dark = NSColor(srgbRed: 0.12, green: 0.28, blue: 0.48, alpha: 1)
+
+        let tail = NSBezierPath()
+        tail.move(to: NSPoint(x: -12, y: 0))
+        tail.line(to: NSPoint(x: -23, y: 6.5))
+        tail.curve(to: NSPoint(x: -22, y: -6.5),
+                   controlPoint1: NSPoint(x: -19, y: 2), controlPoint2: NSPoint(x: -19, y: -2))
+        tail.close()
+        whale.setFill()
+        tail.fill()
+
+        let body = NSBezierPath(ovalIn: NSRect(x: -14, y: -6.5, width: 29, height: 13))
+        whale.setFill()
+        body.fill()
+        let bellyPath = NSBezierPath(ovalIn: NSRect(x: -8, y: -6.5, width: 22, height: 5.8))
+        belly.setFill()
+        bellyPath.fill()
+
+        let fin = NSBezierPath()
+        fin.move(to: NSPoint(x: -2, y: -5.5))
+        fin.line(to: NSPoint(x: 3, y: -10.5))
+        fin.line(to: NSPoint(x: 6, y: -5.5))
+        fin.close()
+        whale.setFill()
+        fin.fill()
+        dark.setFill()
+        NSBezierPath(ovalIn: NSRect(x: 8, y: 1.0, width: 2.0, height: 2.0)).fill()
+
+        let drop = NSBezierPath(ovalIn: NSRect(x: 4, y: 8.0, width: 2.0, height: 2.0))
+        belly.setFill()
+        drop.fill()
     }
 
     private static func drawBalanceAlert(_ alert: DshBridgeAlert, in rect: NSRect) -> BarLayout {
