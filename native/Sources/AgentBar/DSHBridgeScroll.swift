@@ -145,7 +145,13 @@ final class DshBridgeScroll {
         _ = sync(with: bridge, session: session)
         guard offset != 0, !conversations.isEmpty else { return false }
         let from = browsing ? conversationIndex : activeIndex
-        let target = from + offset
+        var target = from + offset
+        // From the live card, a vertical flick should always switch when
+        // another conversation exists. If it points past the newest/oldest
+        // end (usually the active chat is the newest), use the other side.
+        if !browsing, target < 0 || target >= conversations.count {
+            target = from - offset
+        }
         guard target >= 0, target < conversations.count else { return false }
         if !browsing {
             browsing = true
@@ -154,6 +160,7 @@ final class DshBridgeScroll {
         conversationIndex = target
         prepareMetrics(target)
         offsetPx = maxOffset(target)
+        Log.write("切换对话 → \(target + 1)/\(conversations.count)")
         return true
     }
 

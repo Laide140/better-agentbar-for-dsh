@@ -163,7 +163,11 @@ enum BarRenderer {
         let chip = fit(DshBridgeScroll.shared.currentLabel(fallback: session.project),
                        font: BarStyle.chipFont, maxWidth: 160)
         let chipRect = drawBridgeChip(chip, x: left, accent: BarStyle.accent)
-        layout.labelRect = chipRect
+        // Generous full-height zone around the project chip: a 30pt-tall Touch
+        // Bar leaves very little vertical travel, so do not require a precise
+        // press on the pill itself.
+        layout.labelRect = NSRect(x: rect.minX, y: rect.minY,
+                                  width: chipRect.maxX - rect.minX + 4, height: rect.height)
         let contentX = chipRect.maxX + 10
         let contentMax = max(20, buttonRect.minX - 12 - contentX)
         layout.contentRect = NSRect(x: contentX, y: 0, width: contentMax, height: rect.height)

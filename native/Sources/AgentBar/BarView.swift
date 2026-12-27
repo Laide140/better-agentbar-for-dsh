@@ -14,6 +14,7 @@ final class BarView: NSView {
     private var pressStart: (point: NSPoint, at: Date)?
     private var swipedDuringPress = false
     private var scrollDragLastX: CGFloat?
+    private var labelSwitchedDuringPress = false
 
     private let longPressSeconds: TimeInterval = 0.55
     private let swipeArmPoints: CGFloat = 10
@@ -111,6 +112,7 @@ final class BarView: NSView {
         }
         swipedDuringPress = false
         scrollDragLastX = nil
+        labelSwitchedDuringPress = false
         DshBridgeScroll.shared.noteInteractionBegan()
         pressStart = (point, Date())
     }
@@ -120,12 +122,27 @@ final class BarView: NSView {
     /// A short flick still falls through to resolvePress() on touch-up.
     override func touchesMoved(with event: NSEvent) {
         guard model.bridge != nil, let start = pressStart,
-              let content = hitLayout.contentRect, content.contains(start.point),
               let touch = event.touches(matching: .moved, in: self).first
         else { return }
         let point = touch.location(in: self)
         let dx = point.x - start.point.x
         let dy = point.y - start.point.y
+
+        if let label = hitLayout.labelRect, label.contains(start.point) {
+            // The Touch Bar is only 30pt tall, so vertical travel is tiny. Use a
+            // 6pt threshold; a 18pt one could never be reached from the center.
+            if !labelSwitchedDuringPress, abs(dy) >= 6, abs(dy) > abs(dx) * 1.2 {
+                let bridge = model.bridge
+                _ = DshBridgeScroll.shared.switchConversation(by: dy < 0 ? 1 : -1,
+                                                              bridge: bridge, session: bridge?.session)
+                labelSwitchedDuringPress = true
+                swipedDuringPress = true
+                needsDisplay = true
+            }
+            return
+        }
+
+        guard let content = hitLayout.contentRect, content.contains(start.point) else { return }
         guard abs(dx) >= swipeArmPoints, abs(dx) > abs(dy) * 1.4 else { return }
         if scrollDragLastX == nil { scrollDragLastX = start.point.x }
         guard let lastX = scrollDragLastX else { return }
@@ -146,6 +163,7 @@ final class BarView: NSView {
         pressStart = nil
         swipedDuringPress = false
         scrollDragLastX = nil
+        labelSwitchedDuringPress = false
         DshBridgeScroll.shared.noteInteractionEnded()
     }
 
@@ -154,6 +172,7 @@ final class BarView: NSView {
             pressStart = nil
             swipedDuringPress = false
             scrollDragLastX = nil
+            labelSwitchedDuringPress = false
             DshBridgeScroll.shared.noteInteractionEnded()
         }
         guard let start = pressStart else { return }
@@ -208,9 +227,8 @@ final class BarView: NSView {
         let dx = point.x - start.point.x
         let dy = point.y - start.point.y
         if model.bridge != nil, let label = hitLayout.labelRect, label.contains(start.point),
-           abs(dy) >= 18, abs(dy) > abs(dx) * 1.4 {
+           abs(dy) >= 6, abs(dy) > abs(dx) * 1.2 {
             let bridge = model.bridge
-            // Up = newer conversation, down = older conversation.
             _ = DshBridgeScroll.shared.switchConversation(by: dy < 0 ? 1 : -1,
                                                           bridge: bridge, session: bridge?.session)
             needsDisplay = true
