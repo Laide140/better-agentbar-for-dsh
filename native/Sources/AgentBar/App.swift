@@ -238,11 +238,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PanelActions {
     // MARK: - 菜单栏
 
     private func setupStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // A square, image-only item is easier to fit when many menu-bar extras
+        // are open. Keep the variable length only for the optional text title.
+        let length = AgentBarConfig.menuTitle ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        let item = NSStatusBar.system.statusItem(withLength: length)
         // 必须给一个独一无二的名字。用默认的 "Item-0" 会和别的 App 撞名，
         // 系统里那条 "NSStatusItem Visible Item-0 = 0" 会把我们的图标直接判成「隐藏」，
         // 表现就是菜单栏里什么都没有，窗口还被丢到屏幕左上角。
-        item.autosaveName = "com.string255.agentbar.status"
+        // v2 resets a stale saved slot that could overlap the active app's own
+        // menu entries when the menu bar was crowded (the lightning was covered
+        // by e.g. "帮助" and looked completely gone).
+        item.autosaveName = "com.string255.agentbar.status.v2"
         item.isVisible = true
         if let button = item.button {
             // 用彩色图标：菜单栏里一堆单色图标，蓝色闪电更好找
@@ -269,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PanelActions {
             let visible = self.statusItem?.isVisible ?? false
             let frame = button.window?.frame
             let pos = frame.map { "(\(Int($0.minX)),\(Int($0.minY)))" } ?? "无窗口"
-            Log.write("状态栏项：isVisible=\(visible) 位置=\(pos) 屏幕宽=\(Int(screenW))")
+            Log.write("状态栏项：isVisible=\(visible) 位置=\(pos) 屏幕宽=\(Int(screenW)) 图标=\(button.image == nil ? "无" : "有") 宽=\(Int(button.frame.width))")
             if !visible {
                 Log.write("状态栏项被系统隐藏了：检查 com.apple.controlcenter 里的 NSStatusItem Visible 键，或菜单栏是否已满")
             }

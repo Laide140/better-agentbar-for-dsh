@@ -16,7 +16,7 @@ final class DshBridgeScroll {
         var label: String
         let source: String
         let characters: [Character]
-        /// One user-question label per character of `characters`.
+        /// One content-segment label per character of `characters`.
         let labels: [String]
         var prefixWidths: [CGFloat]
         var totalWidth: CGFloat
@@ -54,8 +54,8 @@ final class DshBridgeScroll {
         if browsing { offsetPx = max(0, min(offsetPx, maxOffset(conversationIndex))) }
     }
 
-    /// Live view: the caller's project name. Scrolling view: the user question
-    /// belonging to the text at the visible left edge.
+    /// Live view: the caller's project name. Scrolling view: the label of the
+    /// " · "-separated content segment at the visible left edge (its own text).
     func currentLabel(fallback: String) -> String {
         guard browsing, conversationIndex >= 0, conversationIndex < conversations.count else { return fallback }
         let conversation = conversations[conversationIndex]
@@ -249,8 +249,8 @@ final class DshBridgeScroll {
         return min(low, max(0, conversation.characters.count - 1))
     }
 
-    /// Flatten messages into graphemes while remembering which user question
-    /// each character belongs to. Separators inherit the preceding question.
+    /// Flatten messages into graphemes while remembering which content segment
+    /// each character belongs to. Separators inherit the preceding segment.
     private static func document(_ messages: [DshBridgeMessage], fallback: String) -> (source: String, labels: [String]) {
         var characters: [Character] = []
         var labels: [String] = []

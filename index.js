@@ -159,13 +159,25 @@ export function apply(ctx, config = {}) {
         });
         if (normal.length === 0) return;
 
+        normal.sort((a, b) => (b.header.createdAt ?? 0) - (a.header.createdAt ?? 0));
         const activeId = board.activeClient()?.sessionId;
-        // The list is newest-by-creation. Keep the active conversation plus the
-        // most recently created peers, then present them oldest -> newest so
-        // dragging right reaches an older conversation and left a newer one.
-        const selected = normal.slice(0, Math.max(1, conversationLimit - 1));
+        const activeRecord = activeId === undefined
+          ? undefined
+          : normal.find((record) => record.header.id === activeId);
+        const activeCwd = activeRecord?.header.cwd ?? ctx.sessions?.get?.(activeId)?.header?.cwd;
+        // Stay inside the active workspace (same cwd). Conversations from other
+        // projects are never pulled into this label's left/right carousel.
+        const peers = typeof activeCwd === "string" && activeCwd.trim() !== ""
+          ? normal.filter((record) => record.header.cwd === activeCwd)
+          : normal;
+        if (peers.length === 0) return;
+
+        // Newest-by-creation plus the active conversation, presented oldest ->
+        // newest so left reaches a newer conversation and right an older one.
+        const selected = peers.slice(0, Math.max(1, conversationLimit - 1));
         if (activeId !== undefined && !selected.some((record) => record.header.id === activeId)) {
-          const current = normal.find((record) => record.header.id === activeId);
+          const current = peers.find((record) => record.header.id === activeId)
+            ?? normal.find((record) => record.header.id === activeId);
           if (current !== undefined) selected.push(current);
         }
         selected.sort((a, b) => (a.header.createdAt ?? 0) - (b.header.createdAt ?? 0));

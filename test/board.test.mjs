@@ -197,8 +197,8 @@ test("scroll transcript keeps user and assistant text but never reasoning or too
   const scroll = f.board.snapshot().session.scroll;
   assert.deepEqual(scroll, [
     { role: "user", text: "请帮我检查这个实现", label: "请帮我检查这个实现" },
-    { role: "assistant", text: "这是回复正文。", label: "请帮我检查这个实现" },
-    { role: "assistant", text: "正在流式生成的正文", label: "请帮我检查这个实现" },
+    { role: "assistant", text: "这是回复正文。", label: "这是回复正文。" },
+    { role: "assistant", text: "正在流式生成的正文", label: "正在流式生成的正文" },
   ]);
 });
 
@@ -309,7 +309,7 @@ test("the left label follows the latest user prompt and conversations stay separ
   assert.equal(conversations[0].label, titleDisplay("上一个对话的问题"));
   assert.deepEqual(conversations[0].scroll, [
     { role: "user", text: "上一个对话的问题", label: "上一个对话的问题" },
-    { role: "assistant", text: "上一段对话的回答", label: "上一个对话的问题" },
+    { role: "assistant", text: "上一段对话的回答", label: "上一段对话的回答" },
   ]);
   assert.equal(conversations[1].label, "继续");
   assert.notDeepEqual(conversations[0].scroll, conversations[1].scroll);
