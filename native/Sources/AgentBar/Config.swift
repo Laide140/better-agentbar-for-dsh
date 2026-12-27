@@ -77,6 +77,15 @@ enum AgentBarConfig {
         set { write("keepLit", newValue) }
     }
 
+    // MARK: - OLED 防烧屏
+
+    /// 关闭全部 Touch Bar 内容，只留一块纯黑区域。长按 Touch Bar 可切换；
+    /// 状态写进 config.json，App 重启/插件重载后保持。
+    static var displayHidden: Bool {
+        get { read("displayHidden", false) }
+        set { write("displayHidden", newValue) }
+    }
+
     // MARK: - 系统关闭按钮
 
     /// macOS adds its own close (X) button to the system-modal Touch Bar when

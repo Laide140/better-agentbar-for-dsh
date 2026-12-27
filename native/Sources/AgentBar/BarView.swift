@@ -80,6 +80,15 @@ final class BarView: NSView {
         }
         BarStyle.structure = AgentBarConfig.structure
 
+        // OLED protection: a fully black bar, but keep receiving touches so a
+        // long press can bring the content back.
+        if AgentBarConfig.displayHidden, !calibrating, !AgentBarConfig.rulerMode {
+            NSColor.black.setFill()
+            NSBezierPath(rect: bounds).fill()
+            hitLayout = BarLayout()
+            return
+        }
+
         if AgentBarConfig.rulerMode || calibrating {
             BarRenderer.drawRuler(in: bounds)
             return
@@ -241,6 +250,18 @@ final class BarView: NSView {
             needsDisplay = true
             return
         }
+        // Long press (after swipe checks, so a slow short flick still scrolls).
+        if duration >= longPressSeconds, moved < 30 {
+            if AgentBarConfig.displayHidden {
+                toggleDisplayHidden()
+                return
+            }
+            if model.bridge != nil, !isActionPress(at: start.point) {
+                toggleDisplayHidden()
+                return
+            }
+        }
+        if AgentBarConfig.displayHidden { return }
         if model.bridge != nil, moved >= 10 { return }
 
         if model.bridge == nil, duration >= longPressSeconds, moved < 30 {
@@ -252,6 +273,24 @@ final class BarView: NSView {
             }
         }
         handleTap(at: point, source: source)
+    }
+
+    private func isActionPress(at point: NSPoint) -> Bool {
+        if let recharge = hitLayout.alertRechargeRect, recharge.contains(point) { return true }
+        return hitLayout.actions.contains { $0.rect.contains(point) }
+    }
+
+    /// Long-press anywhere except an actual action button toggles a pure-black
+    /// Touch Bar. The state persists in config.json across restarts.
+    private func toggleDisplayHidden() {
+        AgentBarConfig.displayHidden.toggle()
+        if AgentBarConfig.displayHidden {
+            actionTarget = nil
+            DshBridgeScroll.shared.dismiss()
+            hitLayout = BarLayout()
+        }
+        needsDisplay = true
+        Log.write("全部内容显示：\(AgentBarConfig.displayHidden ? "关闭（OLED 防烧屏）" : "开启")")
     }
 
     private func handleTap(at point: NSPoint, source: String) {
