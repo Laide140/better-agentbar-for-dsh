@@ -16,7 +16,7 @@ final class DshBridgeScroll {
         var label: String
         let source: String
         let characters: [Character]
-        /// One content-segment label per character of `characters`.
+        /// One user-question label per character of `characters`.
         let labels: [String]
         /// Character offsets where a user prompt starts each Q/A round.
         let roundStarts: [Int]
@@ -57,8 +57,8 @@ final class DshBridgeScroll {
         if browsing { offsetPx = max(0, min(offsetPx, maxOffset(conversationIndex))) }
     }
 
-    /// Live view: the caller's project name. Scrolling view: the label of the
-    /// " · "-separated content segment at the visible left edge (its own text).
+    /// Live view: the caller's project name. Scrolling view: the user question
+    /// for the round at the visible left edge.
     func currentLabel(fallback: String) -> String {
         guard browsing, conversationIndex >= 0, conversationIndex < conversations.count else { return fallback }
         let conversation = conversations[conversationIndex]
@@ -275,8 +275,9 @@ final class DshBridgeScroll {
         return min(low, max(0, conversation.characters.count - 1))
     }
 
-    /// Flatten messages into graphemes while remembering which content segment
-    /// each character belongs to. Separators inherit the preceding segment.
+    /// Flatten messages into graphemes while remembering which user question
+    /// each character belongs to. Plain spaces separate messages — never add
+    /// punctuation such as "·" that was not in the original text.
     private static func document(_ messages: [DshBridgeMessage], fallback: String)
         -> (source: String, labels: [String], roundStarts: [Int]) {
         var characters: [Character] = []
@@ -289,7 +290,7 @@ final class DshBridgeScroll {
             if text.isEmpty { continue }
             let messageLabel = (message.label?.isEmpty == false) ? message.label! : currentLabel
             if !first {
-                let separator = Array("  ·  ")
+                let separator = Array("  ")
                 characters.append(contentsOf: separator)
                 labels.append(contentsOf: Array(repeating: currentLabel, count: separator.count))
             }
