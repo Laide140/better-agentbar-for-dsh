@@ -160,7 +160,7 @@ enum BarRenderer {
             ? BarStyle.tint(NSColor(srgbRed: 1.0, green: 0.45, blue: 0.42, alpha: 1))
             : BarStyle.accent
 
-        let chip = fit(DshBridgeScroll.shared.currentLabel(fallback: session.project),
+        let chip = fit(DshBridgeScroll.shared.currentLabel(fallback: session.titleShort),
                        font: BarStyle.chipFont, maxWidth: 160)
         let chipRect = drawBridgeChip(chip, x: left, accent: BarStyle.accent)
         // Generous full-height zone around the project chip: a 30pt-tall Touch

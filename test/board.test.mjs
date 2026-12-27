@@ -273,14 +273,13 @@ test("the last successful balance survives a plugin reload", () => {
   assert.equal(f.board.snapshot().recharge?.message, "收到你的充值啦！");
 });
 
-test("the left label follows the latest user prompt while the project stays stable", () => {
+test("the round label follows the latest user prompt while the conversation title stays stable", () => {
   const f = fixture();
   f.title.value = "原始会话标题";
-  f.session.header.cwd = "/tmp/hello-project";
   f.active("草稿");
   let snapshot = f.board.snapshot();
   assert.equal(snapshot.session.label, titleDisplay("原始会话标题"));
-  assert.equal(snapshot.session.project, "hello-project");
+  assert.equal(snapshot.session.titleShort, titleDisplay("原始会话标题"));
 
   const firstPrompt = "帮我做一个能连续滑动的触控栏插件";
   f.board.onSessionEvent(f.session, {
@@ -289,7 +288,7 @@ test("the left label follows the latest user prompt while the project stays stab
   });
   snapshot = f.board.snapshot();
   assert.equal(snapshot.session.label, titleDisplay(firstPrompt));
-  assert.equal(snapshot.session.project, "hello-project");
+  assert.equal(snapshot.session.titleShort, titleDisplay("原始会话标题"));
   f.board.onSessionEvent(f.session, {
     type: "user/message", time: 51,
     data: { source: { kind: "user" }, content: [{ type: "text", text: "继续" }] },
