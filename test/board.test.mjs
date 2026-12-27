@@ -100,6 +100,39 @@ test("busy follows live text and committed assistant text, then returns to the d
   assert.equal(snapshot.session.action, "send");
 });
 
+test("an idle empty composer shows the clock only after ten quiet seconds since work completed", () => {
+  const f = fixture();
+  f.active("");
+  f.agent.status = "running";
+  f.board.onSessionEvent(f.session, { type: "turn/start", time: 20, data: { turn: 1 } });
+  f.agent.status = "idle";
+  f.board.onSessionEvent(f.session,
+    { type: "turn/end", time: 21, data: { turn: 1, reason: { kind: "completed" } } });
+
+  let snapshot = f.board.snapshot();
+  assert.equal(snapshot.session.done, true);
+  assert.equal(snapshot.session.clock, undefined);
+  f.advance(5_001);
+  snapshot = f.board.snapshot();
+  assert.equal(snapshot.session.done, undefined);
+  assert.equal(snapshot.session.clock, undefined);
+  f.advance(4_999);
+  assert.equal(f.board.snapshot().session.clock, true);
+
+  f.active("要写点什么");
+  assert.equal(f.board.snapshot().session.clock, undefined);
+  f.active("");
+  assert.equal(f.board.snapshot().session.clock, undefined);
+  f.advance(9_999);
+  assert.equal(f.board.snapshot().session.clock, undefined);
+  f.advance(1);
+  assert.equal(f.board.snapshot().session.clock, true);
+
+  f.agent.status = "running";
+  f.board.onSessionEvent(f.session, { type: "turn/start", time: 22, data: { turn: 2 } });
+  assert.equal(f.board.snapshot().session.clock, undefined);
+});
+
 test("last committed assistant text is seeded from session history", () => {
   const f = fixture();
   f.session.ownEvents = () => [

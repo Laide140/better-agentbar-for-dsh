@@ -97,6 +97,7 @@ struct DshBridgeSession {
     let busy: Bool
     let done: Bool
     let daze: Bool
+    let clock: Bool
     let display: String
     let action: String?
     let canStop: Bool
@@ -116,6 +117,7 @@ struct DshBridgeSession {
         self.busy = json["busy"] as? Bool ?? false
         self.done = json["done"] as? Bool ?? false
         self.daze = json["daze"] as? Bool ?? false
+        self.clock = json["clock"] as? Bool ?? false
         self.display = json["display"] as? String ?? ""
         self.action = json["action"] as? String
         self.canStop = json["canStop"] as? Bool ?? false
@@ -188,7 +190,7 @@ struct DshBridgeState {
     var signature: String {
         let s = session.map {
             "\($0.id)|\($0.project)|\($0.label)|\($0.display)|\($0.state)|\($0.canStop)|\($0.canSend)"
-                + "|\($0.activityKind ?? "")|\($0.activityDisplay ?? "")|\($0.done)|\($0.daze)"
+                + "|\($0.activityKind ?? "")|\($0.activityDisplay ?? "")|\($0.done)|\($0.daze)|\($0.clock)"
         } ?? "-"
         let i = interaction.map { "\($0.id)|\($0.kind)|\($0.questions.count)" } ?? "-"
         let now = nowMs()
@@ -198,7 +200,9 @@ struct DshBridgeState {
             return "\($0.id)|\(active)|\(phase)"
         } ?? "-"
         let r = recharge.map { "\($0.id)|\($0.isActive(at: now))" } ?? "-"
-        let animation = session?.daze == true ? Int((Double(now) / 60.0).rounded(.down)) % 60 : 0
+        let animation = session?.daze == true || session?.clock == true
+            ? Int((Double(now) / 60.0).rounded(.down)) % 60
+            : 0
         return "\(revision)|\(fresh)|\(s)|\(i)|\(a)|\(r)|\(animation)"
     }
 

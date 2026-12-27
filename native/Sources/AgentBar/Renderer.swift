@@ -186,6 +186,8 @@ enum BarRenderer {
             drawCompletion(in: NSRect(x: contentX, y: 0, width: contentMax, height: rect.height))
         } else if session.daze {
             drawDazeWhale(in: NSRect(x: contentX, y: 0, width: contentMax, height: rect.height))
+        } else if session.clock {
+            drawIdleClock(in: NSRect(x: contentX, y: 0, width: contentMax, height: rect.height))
         } else if busy, let activity = session.activityDisplay, !activity.isEmpty {
             // Two compact rows: the live thought/tool operation above, the
             // latest reply below. Both stay within the 30pt function-row height.
@@ -333,6 +335,213 @@ enum BarRenderer {
         let drop = NSBezierPath(ovalIn: NSRect(x: 4, y: dropY, width: 2.0, height: 2.0))
         belly.setFill()
         drop.fill()
+    }
+
+    // MARK: - 空闲翻页时钟
+
+    private static let clockFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss"
+        formatter.timeZone = .current
+        return formatter
+    }()
+
+    private static let clockFont = NSFont.monospacedDigitSystemFont(ofSize: 20, weight: .bold)
+
+    /// Ten quiet seconds after a completed turn, the empty composer becomes a
+    /// local HH:mm:ss split-flap clock with animated fireworks behind it.
+    private static func drawIdleClock(in rect: NSRect) {
+        guard rect.width > 80 else { return }
+        let now = Date()
+        let time = now.timeIntervalSince1970
+        drawFireworks(in: rect, time: time)
+
+        let current = clockFormatter.string(from: now)
+        let previous = clockFormatter.string(from: now.addingTimeInterval(-1))
+        let fraction = time - floor(time)
+        let flipDuration = 0.34
+        let progress: CGFloat = (current != previous && fraction < flipDuration)
+            ? CGFloat(fraction / flipDuration)
+            : 1
+        drawFlipClock(current: current, previous: previous, progress: progress, in: rect)
+    }
+
+    private static func drawFlipClock(current: String, previous: String,
+                                     progress: CGFloat, in rect: NSRect) {
+        let currentDigits = current.filter { $0.isNumber }
+        let previousDigits = previous.filter { $0.isNumber }
+        guard currentDigits.count == 6, previousDigits.count == 6 else { return }
+
+        let tileW: CGFloat = 21
+        let tileH: CGFloat = 24
+        let gap: CGFloat = 2
+        let colonW: CGFloat = 8
+        let totalW = 6 * tileW + 3 * gap + 2 * (2 + colonW + 2)
+        let tileY = rect.midY - tileH / 2
+        let light = BarStyle.theme.isLight
+        let tileFill = light
+            ? NSColor(srgbRed: 0.10, green: 0.14, blue: 0.24, alpha: 0.94)
+            : NSColor(white: 1.0, alpha: 0.10)
+        let tileStroke = light
+            ? NSColor(white: 1.0, alpha: 0.18)
+            : NSColor(white: 1.0, alpha: 0.20)
+        let digitColor = light ? NSColor.white : BarStyle.primaryText
+
+        var x = rect.midX - totalW / 2
+        var index = 0
+        for group in 0..<3 {
+            for offset in 0..<2 {
+                let tile = NSRect(x: x, y: tileY, width: tileW, height: tileH)
+                let newDigit = String(currentDigits[currentDigits.index(currentDigits.startIndex,
+                                                                        offsetBy: index)])
+                let oldDigit = String(previousDigits[previousDigits.index(previousDigits.startIndex,
+                                                                          offsetBy: index)])
+                drawClockTile(tile: tile, digit: newDigit, fill: tileFill, stroke: tileStroke,
+                              digitColor: digitColor)
+                if newDigit != oldDigit, progress < 1 {
+                    drawClockFlip(tile: tile, oldDigit: oldDigit, progress: progress,
+                                  digitColor: digitColor)
+                }
+                x += tileW
+                if offset == 0 { x += gap }
+                index += 1
+            }
+            if group < 2 {
+                x += 2
+                drawClockColon(x: x, width: colonW, tileY: tileY, tileH: tileH)
+                x += colonW + 2
+            }
+        }
+    }
+
+    private static func drawClockTile(tile: NSRect, digit: String, fill: NSColor, stroke: NSColor,
+                                      digitColor: NSColor) {
+        let path = NSBezierPath(roundedRect: tile, xRadius: 3, yRadius: 3)
+        fill.setFill()
+        path.fill()
+        stroke.setStroke()
+        path.lineWidth = 0.8
+        path.stroke()
+        drawClockGlyph(digit, in: tile, color: digitColor)
+        let seam = NSBezierPath()
+        seam.move(to: NSPoint(x: tile.minX + 1.5, y: tile.midY))
+        seam.line(to: NSPoint(x: tile.maxX - 1.5, y: tile.midY))
+        seam.lineWidth = 0.8
+        NSColor(white: 0, alpha: 0.38).setStroke()
+        seam.stroke()
+    }
+
+    private static func drawClockGlyph(_ digit: String, in tile: NSRect, color: NSColor) {
+        let lh = lineHeight(clockFont)
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.lineBreakMode = .byClipping
+        let text = NSAttributedString(string: digit, attributes: [
+            .font: clockFont,
+            .foregroundColor: color,
+            .paragraphStyle: style
+        ])
+        text.draw(in: NSRect(x: tile.minX, y: tile.midY - lh / 2 + 0.4,
+                             width: tile.width, height: lh))
+    }
+
+    private static func drawClockColon(x: CGFloat, width: CGFloat, tileY: CGFloat, tileH: CGFloat) {
+        let dotSize: CGFloat = 2.6
+        let color = BarStyle.secondaryText
+        color.setFill()
+        for offset in [-tileH * 0.20, tileH * 0.20] {
+            let dotY = tileY + tileH / 2 + offset
+            NSBezierPath(ovalIn: NSRect(x: x + width / 2 - dotSize / 2,
+                                        y: dotY - dotSize / 2,
+                                        width: dotSize, height: dotSize)).fill()
+        }
+    }
+
+    private static func drawClockFlip(tile: NSRect, oldDigit: String,
+                                      progress: CGFloat, digitColor: NSColor) {
+        let midY = tile.midY
+        let topHalf = NSRect(x: tile.minX, y: midY, width: tile.width, height: tile.height / 2)
+        let bottomHalf = NSRect(x: tile.minX, y: tile.minY,
+                                width: tile.width, height: tile.height / 2)
+
+        if progress < 0.5 {
+            // Old bottom stays put; the old top flap folds down into the hinge,
+            // revealing the new top half underneath.
+            drawClockGlyphClipped(oldDigit, in: tile, clip: bottomHalf, scale: 1,
+                                  digitColor: digitColor)
+            drawClockGlyphClipped(oldDigit, in: tile, clip: topHalf,
+                                  scale: 1 - progress * 2, digitColor: digitColor)
+        } else {
+            // The old bottom flap continues downward and shrinks away.
+            drawClockGlyphClipped(oldDigit, in: tile, clip: bottomHalf,
+                                  scale: 2 - progress * 2, digitColor: digitColor)
+        }
+    }
+
+    private static func drawClockGlyphClipped(_ digit: String, in tile: NSRect, clip: NSRect,
+                                               scale: CGFloat, digitColor: NSColor) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        NSBezierPath(rect: clip).addClip()
+        if scale < 1 {
+            context.translateBy(x: 0, y: tile.midY)
+            context.scaleBy(x: 1, y: max(0.01, scale))
+            context.translateBy(x: 0, y: -tile.midY)
+        }
+        drawClockGlyph(digit, in: tile, color: digitColor)
+        context.restoreGState()
+    }
+
+    private static func drawFireworks(in rect: NSRect, time: TimeInterval) {
+        let gold = NSColor(srgbRed: 1.0, green: 0.80, blue: 0.32, alpha: 1)
+        let cyan = NSColor(srgbRed: 0.38, green: 0.86, blue: 1.0, alpha: 1)
+        let pink = NSColor(srgbRed: 1.0, green: 0.46, blue: 0.72, alpha: 1)
+        let green = NSColor(srgbRed: 0.42, green: 0.95, blue: 0.62, alpha: 1)
+        let bursts: [(fraction: CGFloat, period: Double, offset: Double, colors: [NSColor])] = [
+            (0.06, 2.9, 0.0, [gold, cyan]),
+            (0.18, 3.2, 0.9, [pink, gold]),
+            (0.30, 2.6, 1.8, [cyan, green]),
+            (0.70, 2.8, 0.4, [cyan, green]),
+            (0.82, 3.1, 1.3, [gold, pink]),
+            (0.94, 2.7, 2.2, [pink, cyan])
+        ]
+        let lifetime = 1.7
+
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: rect).addClip()
+        for (index, burst) in bursts.enumerated() {
+            let age = (time + burst.offset).truncatingRemainder(dividingBy: burst.period)
+            guard age < lifetime else { continue }
+            let progress = CGFloat(age / lifetime)
+            let fade = pow(1 - progress, 1.05)
+            let origin = CGPoint(x: rect.minX + rect.width * burst.fraction, y: rect.midY + 1.0)
+            let radius = progress * min(28, rect.height * 0.92)
+            for particle in 0..<16 {
+                let angle = Double(particle) / 16.0 * 2.0 * Double.pi + Double(index) * 0.7
+                let variation = 0.68 + 0.32 * CGFloat((particle * 5 + index * 3) % 7) / 6.0
+                let distance = radius * variation
+                let point = CGPoint(x: origin.x + CGFloat(cos(angle)) * distance,
+                                    y: origin.y + CGFloat(sin(angle)) * distance - progress * progress * 4.0)
+                let size = max(1.5, (1 - progress) * 2.8)
+                let color = burst.colors[particle % burst.colors.count]
+                let alpha = fade * 0.95
+                color.withAlphaComponent(alpha * 0.20).setFill()
+                NSBezierPath(ovalIn: NSRect(x: point.x - size * 1.5, y: point.y - size * 1.5,
+                                            width: size * 3.0, height: size * 3.0)).fill()
+                color.withAlphaComponent(alpha).setFill()
+                NSBezierPath(ovalIn: NSRect(x: point.x - size / 2, y: point.y - size / 2,
+                                            width: size, height: size)).fill()
+                let tail = NSBezierPath()
+                tail.move(to: point)
+                tail.line(to: NSPoint(x: point.x - CGFloat(cos(angle)) * (1.4 + progress * 4.0),
+                                      y: point.y - CGFloat(sin(angle)) * (1.4 + progress * 4.0) + 1.0))
+                tail.lineWidth = 1.0
+                color.withAlphaComponent(alpha * 0.5).setStroke()
+                tail.stroke()
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private static func drawBalanceAlert(_ alert: DshBridgeAlert, in rect: NSRect) -> BarLayout {
