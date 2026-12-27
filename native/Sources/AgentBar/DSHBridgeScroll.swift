@@ -1,19 +1,45 @@
 import AppKit
 import Foundation
 
-/// Pixel-continuous horizontal history for the DSH card. Only `session.scroll`
-/// (real user prompts and assistant text blocks, never reasoning/tool rows)
-/// becomes scrollable content. Drag moves a clipped text line at display rate;
-/// after the finger is released for five seconds it returns to the live card.
+/// Pixel-continuous horizontal history for the current DSH card.
+///
+/// A conversation is one scroll document; horizontal dragging stays inside it.
+/// Vertical swipes on the left label switch to another recent conversation
+/// (down = older, up = newer), resetting that conversation's own scroll offset.
+/// Conversations are never concatenated. While scrolling, the left chip shows
+/// the user question that belongs to the text at the visible left edge; when
+/// not scrolling it falls back to the project name. Five seconds after release
+/// the card returns to the live session.
 final class DshBridgeScroll {
+    private struct ScrollConversation {
+        let id: String
+        var label: String
+        let source: String
+        let characters: [Character]
+        /// One user-question label per character of `characters`.
+        let labels: [String]
+        var prefixWidths: [CGFloat]
+        var totalWidth: CGFloat
+        var metricsReady: Bool
+
+        init(id: String, label: String, source: String, labels: [String]) {
+            self.id = id
+            self.label = label
+            self.source = source
+            self.characters = Array(source)
+            self.labels = labels
+            self.prefixWidths = []
+            self.totalWidth = 0
+            self.metricsReady = false
+        }
+    }
+
     static let shared = DshBridgeScroll()
 
-    private var sessionId: String?
-    private var scrollSource = ""
-    private var characters: [Character] = []
-    private var prefixWidths: [CGFloat] = []
-    private var totalWidth: CGFloat = 0
-    private var metricsReady = false
+    private var conversations: [ScrollConversation] = []
+    private var activeSessionId: String?
+    private var activeIndex = 0
+    private var conversationIndex = 0
 
     private var viewportWidth: CGFloat = 400
     private var offsetPx: CGFloat = 0
@@ -21,12 +47,24 @@ final class DshBridgeScroll {
     private var browseDeadline: Date?
 
     var isBrowsing: Bool { browsing }
-    private var maxOffset: CGFloat { max(0, totalWidth - viewportWidth) }
 
     func setViewportWidth(_ width: CGFloat) {
         guard width > 20 else { return }
         viewportWidth = width
-        if browsing { offsetPx = max(0, min(offsetPx, maxOffset)) }
+        if browsing { offsetPx = max(0, min(offsetPx, maxOffset(conversationIndex))) }
+    }
+
+    /// Live view: the caller's project name. Scrolling view: the user question
+    /// belonging to the text at the visible left edge.
+    func currentLabel(fallback: String) -> String {
+        guard browsing, conversationIndex >= 0, conversationIndex < conversations.count else { return fallback }
+        let conversation = conversations[conversationIndex]
+        guard conversation.metricsReady, conversation.labels.count == conversation.characters.count,
+              !conversation.characters.isEmpty
+        else { return conversation.label }
+        let start = characterIndex(at: offsetPx, in: conversation)
+        let label = conversation.labels[start]
+        return label.isEmpty ? conversation.label : label
     }
 
     @discardableResult
@@ -36,77 +74,103 @@ final class DshBridgeScroll {
             reset()
             return false
         }
-        if sessionId != session.id {
-            sessionId = session.id
+        if activeSessionId != session.id {
             resetContent()
+            activeSessionId = session.id
         }
-        // While browsing, the document is intentionally frozen so a streaming
-        // reply cannot yank the line the user is reading. On return to live the
-        // newest transcript is picked up by the next draw.
+
+        // Freeze documents while browsing so streaming or newly loaded history
+        // cannot move text under the finger. The next non-browsing draw updates.
         if !browsing {
-            let source = Self.joined(session.scroll)
-            if source != scrollSource {
-                scrollSource = source
-                characters = Array(source)
-                prefixWidths = []
-                totalWidth = 0
-                metricsReady = false
-                offsetPx = 0
+            if bridge.conversations.isEmpty {
+                let document = Self.document(session.scroll, fallback: session.label)
+                conversations = [ScrollConversation(id: session.id, label: session.label,
+                                                     source: document.source, labels: document.labels)]
+                activeIndex = 0
+            } else {
+                var next: [ScrollConversation] = []
+                for incoming in bridge.conversations {
+                    let document = Self.document(incoming.scroll, fallback: incoming.label)
+                    if let old = conversations.first(where: { $0.id == incoming.id }),
+                       old.source == document.source, old.labels == document.labels {
+                        var updated = old
+                        updated.label = incoming.label
+                        next.append(updated)
+                    } else {
+                        next.append(ScrollConversation(id: incoming.id, label: incoming.label,
+                                                        source: document.source, labels: document.labels))
+                    }
+                }
+                if let index = next.firstIndex(where: { $0.id == session.id }) {
+                    activeIndex = index
+                } else {
+                    let document = Self.document(session.scroll, fallback: session.label)
+                    next.append(ScrollConversation(id: session.id, label: session.label,
+                                                    source: document.source, labels: document.labels))
+                    activeIndex = next.count - 1
+                }
+                conversations = next
             }
         }
         return browsing
     }
 
-    /// Drag by a pixel delta. Rightward motion (positive) reveals older text;
-    /// leftward motion returns toward the newest text and, once past it, exits
-    /// history. The offset is a continuous CGFloat, never a page index.
+    /// Horizontal drag only. It never crosses into another conversation and
+    /// never exits history; input is clamped to the current document. Switching
+    /// conversations is exclusively `switchConversation(by:)` from the label.
     @discardableResult
     func scroll(by deltaPx: CGFloat, bridge: DshBridgeState?, session: DshBridgeSession?) -> Bool {
         _ = sync(with: bridge, session: session)
-        guard !characters.isEmpty else { return false }
-        if !metricsReady { prepareMetrics() }
-        guard totalWidth > viewportWidth + 1 else { return false }
-
+        guard !conversations.isEmpty, conversationIndex >= 0, conversationIndex < conversations.count else {
+            return false
+        }
         if !browsing {
-            guard deltaPx > 0, browsing == false else { return false }
+            guard deltaPx > 0 else { return false }
             browsing = true
             browseDeadline = nil
-            offsetPx = maxOffset
+            conversationIndex = activeIndex
+            prepareMetrics(conversationIndex)
+            offsetPx = maxOffset(conversationIndex)
         }
-
+        prepareMetrics(conversationIndex)
         let target = offsetPx - deltaPx
-        if target < 0 {
-            offsetPx = 0
-            return true
-        }
-        if target > maxOffset {
-            if deltaPx < 0, offsetPx >= maxOffset - 0.5 {
-                // A leftward swipe past the newest position returns to live.
-                browsing = false
-                browseDeadline = nil
-                offsetPx = 0
-            } else {
-                offsetPx = maxOffset
-            }
-            return true
-        }
-        offsetPx = target
+        offsetPx = max(0, min(maxOffset(conversationIndex), target))
         return true
     }
 
-    /// The text fragment to draw and its x offset relative to the content's
-    /// left edge. The caller clips to the content rect; this is what makes the
-    /// line move continuously instead of switching page strings.
+    /// Vertical swipe on the left label switches conversation by one step.
+    /// The new conversation opens at its newest content (rightmost).
+    @discardableResult
+    func switchConversation(by offset: Int, bridge: DshBridgeState?, session: DshBridgeSession?) -> Bool {
+        _ = sync(with: bridge, session: session)
+        guard offset != 0, !conversations.isEmpty else { return false }
+        let from = browsing ? conversationIndex : activeIndex
+        let target = from + offset
+        guard target >= 0, target < conversations.count else { return false }
+        if !browsing {
+            browsing = true
+            browseDeadline = nil
+        }
+        conversationIndex = target
+        prepareMetrics(target)
+        offsetPx = maxOffset(target)
+        return true
+    }
+
+    /// Text fragment to draw and its x offset relative to the content's left
+    /// edge. The caller clips to the content rect, producing continuous motion.
     func visibleSlice() -> (text: String, offset: CGFloat)? {
-        guard browsing, metricsReady, !characters.isEmpty else { return nil }
-        let start = characterIndex(at: offsetPx)
+        guard browsing, conversationIndex >= 0, conversationIndex < conversations.count else { return nil }
+        let conversation = conversations[conversationIndex]
+        guard conversation.metricsReady, !conversation.characters.isEmpty else { return nil }
+        let start = characterIndex(at: offsetPx, in: conversation)
         var end = start
         let right = offsetPx + viewportWidth
-        while end < characters.count, prefixWidths[end + 1] <= right + 2 { end += 1 }
-        if end < characters.count { end += 1 }
-        if end <= start { end = min(characters.count, start + 1) }
-        let text = String(characters[start..<end])
-        return (text, prefixWidths[start] - offsetPx)
+        while end < conversation.characters.count, conversation.prefixWidths[end + 1] <= right + 2 { end += 1 }
+        if end < conversation.characters.count { end += 1 }
+        if end <= start { end = min(conversation.characters.count, start + 1) }
+        let text = String(conversation.characters[start..<end])
+        return (text, conversation.prefixWidths[start] - offsetPx)
     }
 
     func dismiss() {
@@ -116,11 +180,11 @@ final class DshBridgeScroll {
     }
 
     func reset() {
-        sessionId = nil
+        activeSessionId = nil
         resetContent()
     }
 
-    /// Pause the five-second return-to-live timer while a finger is down.
+    /// Pause the five-second countdown while a finger is down.
     func noteInteractionBegan() {
         if browsing { browseDeadline = nil }
     }
@@ -140,46 +204,71 @@ final class DshBridgeScroll {
     }
 
     private func resetContent() {
-        scrollSource = ""
-        characters = []
-        prefixWidths = []
-        totalWidth = 0
-        metricsReady = false
+        conversations = []
+        activeIndex = 0
+        conversationIndex = 0
         offsetPx = 0
         browsing = false
         browseDeadline = nil
     }
 
-    private func prepareMetrics() {
+    private func maxOffset(_ index: Int) -> CGFloat {
+        guard index >= 0, index < conversations.count else { return 0 }
+        return max(0, conversations[index].totalWidth - viewportWidth)
+    }
+
+    private func prepareMetrics(_ index: Int) {
+        guard index >= 0, index < conversations.count, !conversations[index].metricsReady else { return }
         let font = BarStyle.bodyFont
         var widths: [CGFloat] = [0]
         var running: CGFloat = 0
-        for character in characters {
+        for character in conversations[index].characters {
             let width = NSAttributedString(string: String(character), attributes: [.font: font]).size().width
             running += width
             widths.append(running)
         }
-        prefixWidths = widths
-        totalWidth = running
-        metricsReady = true
-        offsetPx = max(0, min(offsetPx, maxOffset))
+        conversations[index].prefixWidths = widths
+        conversations[index].totalWidth = running
+        conversations[index].metricsReady = true
+        if browsing, index == conversationIndex {
+            offsetPx = max(0, min(offsetPx, maxOffset(index)))
+        }
     }
 
-    /// Largest character index whose left edge is at or before `offset`.
-    private func characterIndex(at offset: CGFloat) -> Int {
+    private func characterIndex(at offset: CGFloat, in conversation: ScrollConversation) -> Int {
         var low = 0
-        var high = characters.count
+        var high = conversation.characters.count
         while low < high {
             let middle = (low + high + 1) / 2
-            if prefixWidths[middle] <= offset { low = middle }
+            if conversation.prefixWidths[middle] <= offset { low = middle }
             else { high = middle - 1 }
         }
-        return min(low, max(0, characters.count - 1))
+        return min(low, max(0, conversation.characters.count - 1))
     }
 
-    private static func joined(_ messages: [DshBridgeMessage]) -> String {
-        let parts = messages.map { normalize($0.text) }.filter { !$0.isEmpty }
-        return parts.joined(separator: "  ·  ")
+    /// Flatten messages into graphemes while remembering which user question
+    /// each character belongs to. Separators inherit the preceding question.
+    private static func document(_ messages: [DshBridgeMessage], fallback: String) -> (source: String, labels: [String]) {
+        var characters: [Character] = []
+        var labels: [String] = []
+        var currentLabel = fallback
+        var first = true
+        for message in messages {
+            let text = normalize(message.text)
+            if text.isEmpty { continue }
+            let messageLabel = (message.label?.isEmpty == false) ? message.label! : currentLabel
+            if !first {
+                let separator = Array("  ·  ")
+                characters.append(contentsOf: separator)
+                labels.append(contentsOf: Array(repeating: currentLabel, count: separator.count))
+            }
+            let messageCharacters = Array(text)
+            characters.append(contentsOf: messageCharacters)
+            labels.append(contentsOf: Array(repeating: messageLabel, count: messageCharacters.count))
+            currentLabel = messageLabel
+            first = false
+        }
+        return (String(characters), labels)
     }
 
     private static func normalize(_ value: String) -> String {

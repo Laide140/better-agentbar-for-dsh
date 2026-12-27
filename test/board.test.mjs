@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Board } from "../lib/board.js";
-import { contentDisplay, truncate, weightedLength } from "../lib/display.js";
+import { contentDisplay, titleDisplay, truncate, weightedLength } from "../lib/display.js";
 
 function fixture() {
   const session = { id: "s1", header: { origin: "main" }, ownEvents: () => [] };
@@ -188,9 +188,9 @@ test("scroll transcript keeps user and assistant text but never reasoning or too
 
   const scroll = f.board.snapshot().session.scroll;
   assert.deepEqual(scroll, [
-    { role: "user", text: "请帮我检查这个实现" },
-    { role: "assistant", text: "这是回复正文。" },
-    { role: "assistant", text: "正在流式生成的正文" },
+    { role: "user", text: "请帮我检查这个实现", label: "请帮我检查这个实现" },
+    { role: "assistant", text: "这是回复正文。", label: "请帮我检查这个实现" },
+    { role: "assistant", text: "正在流式生成的正文", label: "请帮我检查这个实现" },
   ]);
 });
 
@@ -263,6 +263,59 @@ test("the last successful balance survives a plugin reload", () => {
   f.board.noteBalance(0.6);
   assert.equal(f.board.snapshot().alert, undefined);
   assert.equal(f.board.snapshot().recharge?.message, "收到你的充值啦！");
+});
+
+test("the left label follows the latest user prompt and conversations stay separate", () => {
+  const f = fixture();
+  f.title.value = "原始会话标题";
+  f.session.header.cwd = "/tmp/hello-project";
+  f.active("草稿");
+  let snapshot = f.board.snapshot();
+  assert.equal(snapshot.session.label, titleDisplay("原始会话标题"));
+  assert.equal(snapshot.session.project, "hello-project");
+
+  const firstPrompt = "帮我做一个能连续滑动的触控栏插件";
+  f.board.onSessionEvent(f.session, {
+    type: "user/message", time: 50,
+    data: { source: { kind: "user" }, content: [{ type: "text", text: firstPrompt }] },
+  });
+  snapshot = f.board.snapshot();
+  assert.equal(snapshot.session.label, titleDisplay(firstPrompt));
+  assert.equal(snapshot.session.project, "hello-project");
+  f.board.onSessionEvent(f.session, {
+    type: "user/message", time: 51,
+    data: { source: { kind: "user" }, content: [{ type: "text", text: "继续" }] },
+  });
+  assert.equal(f.board.snapshot().session.label, "继续");
+
+  f.board.setConversationOrder(["old", "s1"]);
+  f.board.setConversationHistory("old", {
+    labelText: "上一个对话的问题",
+    scroll: [
+      { role: "user", text: "上一个对话的问题" },
+      { role: "assistant", text: "上一段对话的回答" },
+    ],
+  });
+  const conversations = f.board.snapshot().conversations;
+  assert.deepEqual(conversations.map((item) => item.id), ["old", "s1"]);
+  assert.equal(conversations[0].label, titleDisplay("上一个对话的问题"));
+  assert.deepEqual(conversations[0].scroll, [
+    { role: "user", text: "上一个对话的问题", label: "上一个对话的问题" },
+    { role: "assistant", text: "上一段对话的回答", label: "上一个对话的问题" },
+  ]);
+  assert.equal(conversations[1].label, "继续");
+  assert.notDeepEqual(conversations[0].scroll, conversations[1].scroll);
+});
+
+test("a live conversation outside the cached order is still included", () => {
+  const f = fixture();
+  f.active("草稿");
+  f.board.setConversationOrder(["old"]);
+  f.board.setConversationHistory("old", {
+    labelText: "旧问题",
+    scroll: [{ role: "user", text: "旧问题" }],
+  });
+  assert.deepEqual(f.board.snapshot().conversations.map((item) => item.id), ["old", "s1"]);
 });
 
 test("Stop calls the live agent's user cancel with keepInbox", () => {

@@ -16,6 +16,8 @@ struct BarLayout {
     var primaryRect: NSRect?
     /// The scrollable text part of the focused DSH card (not title/buttons).
     var contentRect: NSRect?
+    /// Left conversation/project chip; vertical swipes here switch conversations.
+    var labelRect: NSRect?
     /// Tap target for the "充值" button inside a balance warning.
     var alertRechargeRect: NSRect?
     var cards: [(rect: NSRect, url: String?, cwd: String?, snapshot: AgentSnapshot)] = []
@@ -158,8 +160,10 @@ enum BarRenderer {
             ? BarStyle.tint(NSColor(srgbRed: 1.0, green: 0.45, blue: 0.42, alpha: 1))
             : BarStyle.accent
 
-        let chip = fit(session.titleShort, font: BarStyle.chipFont, maxWidth: 160)
+        let chip = fit(DshBridgeScroll.shared.currentLabel(fallback: session.project),
+                       font: BarStyle.chipFont, maxWidth: 160)
         let chipRect = drawBridgeChip(chip, x: left, accent: BarStyle.accent)
+        layout.labelRect = chipRect
         let contentX = chipRect.maxX + 10
         let contentMax = max(20, buttonRect.minX - 12 - contentX)
         layout.contentRect = NSRect(x: contentX, y: 0, width: contentMax, height: rect.height)

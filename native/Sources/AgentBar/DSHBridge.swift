@@ -36,11 +36,26 @@ struct DshBridgeQuestion {
 struct DshBridgeMessage {
     let role: String
     let text: String
+    let label: String?
 
     init?(json: [String: Any]) {
         guard let role = json["role"] as? String, let text = json["text"] as? String else { return nil }
         self.role = role
         self.text = text
+        self.label = json["label"] as? String
+    }
+}
+
+struct DshBridgeConversation {
+    let id: String
+    let label: String
+    let scroll: [DshBridgeMessage]
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.label = json["label"] as? String ?? "未命名"
+        self.scroll = (json["scroll"] as? [[String: Any]] ?? []).compactMap(DshBridgeMessage.init(json:))
     }
 }
 
@@ -76,6 +91,8 @@ struct DshBridgeSession {
     let id: String
     let title: String
     let titleShort: String
+    let label: String
+    let project: String
     let state: String
     let busy: Bool
     let display: String
@@ -91,6 +108,8 @@ struct DshBridgeSession {
         self.id = id
         self.title = json["title"] as? String ?? "未命名"
         self.titleShort = json["titleShort"] as? String ?? "未命名"
+        self.label = json["label"] as? String ?? self.titleShort
+        self.project = json["project"] as? String ?? self.titleShort
         self.state = json["state"] as? String ?? "idle"
         self.busy = json["busy"] as? Bool ?? false
         self.display = json["display"] as? String ?? ""
@@ -159,11 +178,12 @@ struct DshBridgeState {
     let interaction: DshBridgeInteraction?
     let alert: DshBridgeAlert?
     let recharge: DshBridgeRecharge?
+    let conversations: [DshBridgeConversation]
     let waitingCount: Int
 
     var signature: String {
         let s = session.map {
-            "\($0.id)|\($0.titleShort)|\($0.display)|\($0.state)|\($0.canStop)|\($0.canSend)"
+            "\($0.id)|\($0.project)|\($0.label)|\($0.display)|\($0.state)|\($0.canStop)|\($0.canSend)"
                 + "|\($0.activityKind ?? "")|\($0.activityDisplay ?? "")"
         } ?? "-"
         let i = interaction.map { "\($0.id)|\($0.kind)|\($0.questions.count)" } ?? "-"
@@ -238,6 +258,8 @@ enum DshBridgeReader {
         let interaction = (object["interaction"] as? [String: Any]).flatMap(DshBridgeInteraction.init(json:))
         let alert = (object["alert"] as? [String: Any]).flatMap(DshBridgeAlert.init(json:))
         let recharge = (object["recharge"] as? [String: Any]).flatMap(DshBridgeRecharge.init(json:))
+        let conversations = (object["conversations"] as? [[String: Any]] ?? [])
+            .compactMap(DshBridgeConversation.init(json:))
         return DshBridgeState(
             connected: connected,
             fresh: fresh,
@@ -247,6 +269,7 @@ enum DshBridgeReader {
             interaction: interaction,
             alert: alert,
             recharge: recharge,
+            conversations: conversations,
             waitingCount: waitingCount
         )
     }

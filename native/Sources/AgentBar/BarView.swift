@@ -207,6 +207,15 @@ final class BarView: NSView {
 
         let dx = point.x - start.point.x
         let dy = point.y - start.point.y
+        if model.bridge != nil, let label = hitLayout.labelRect, label.contains(start.point),
+           abs(dy) >= 18, abs(dy) > abs(dx) * 1.4 {
+            let bridge = model.bridge
+            // Up = newer conversation, down = older conversation.
+            _ = DshBridgeScroll.shared.switchConversation(by: dy < 0 ? 1 : -1,
+                                                          bridge: bridge, session: bridge?.session)
+            needsDisplay = true
+            return
+        }
         if model.bridge != nil, let content = hitLayout.contentRect, content.contains(start.point),
            abs(dx) >= 26, abs(dx) > abs(dy) * 1.4 {
             let bridge = model.bridge
@@ -214,6 +223,7 @@ final class BarView: NSView {
             needsDisplay = true
             return
         }
+        if model.bridge != nil, moved >= 10 { return }
 
         if model.bridge == nil, duration >= longPressSeconds, moved < 30 {
             if let card = hitLayout.cards.first(where: { $0.rect.contains(point) }) {
