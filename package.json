@@ -5,6 +5,14 @@
   "description": "DeepSeek Harness status, composer text, Stop/Send, questions and approvals on the MacBook Touch Bar.",
   "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Laide140/better-agentbar-for-dsh.git"
+  },
+  "homepage": "https://github.com/Laide140/better-agentbar-for-dsh#readme",
+  "bugs": {
+    "url": "https://github.com/Laide140/better-agentbar-for-dsh/issues"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

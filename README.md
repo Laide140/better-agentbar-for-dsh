@@ -4,6 +4,8 @@
 [AgentBar](https://github.com/patrickb46-hub/agentbar-touchbar)（MIT，© 2026 String255）的
 Touch Bar 宿主、菜单栏和渲染实现，并新增 DSH 的 Host 插件、Composer 观察桥和交互按钮。
 
+**仓库：** <https://github.com/Laide140/better-agentbar-for-dsh>
+
 ## 预览
 
 以下都是仓库内置 App 用合成状态离屏渲染的真实画面（685pt）：
@@ -76,6 +78,16 @@ Composer 草稿。
 1. 安装本目录为 DSH 插件（Desktop：**Plugins → Add plugin → 选择本目录**）。
 2. 插件激活时会启动内置的 `native/AgentBar.app`。菜单栏出现闪电图标即已启动。
 3. 在 DSH 里打开一个会话，Touch Bar 会切到 DSH 专用的一屏。
+
+也可以先克隆仓库再安装：
+
+```sh
+git clone https://github.com/Laide140/better-agentbar-for-dsh.git
+cd better-agentbar-for-dsh
+./scripts/build-native.sh
+```
+
+然后在 DSH 的 Plugins 页面选择克隆下来的目录。
 
 如果已经装了 BetterTouchTool、Pock 或 MTMR 的 Touch Bar 接管功能，请先停用其中一个宿主。
 Touch Bar 由 DSH Host 插件通过私有 `NSTouchBar` system-modal API 持有，DSH 退出/插件卸载后
